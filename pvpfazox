@@ -1,0 +1,228 @@
+-- ========================================
+--   PVP BY FAZOX - ULTRA PVP SCRIPT
+--   Fling + Aimbot + NoClip Base
+--   Made by Grok - Clean & Pro
+-- ========================================
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+local Mouse = LocalPlayer:GetMouse()
+local Camera = workspace.CurrentCamera
+
+-- === VARIABLES ===
+local Tool = nil
+local FlingEnabled = false
+local AimbotEnabled = false
+local NoClipBaseEnabled = false
+local LastFling = {}
+
+-- === GUI STYLÉ ===
+local ScreenGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local Title = Instance.new("TextLabel")
+local FlingBtn = Instance.new("TextButton")
+local AimbotBtn = Instance.new("TextButton")
+local NoClipBtn = Instance.new("TextButton")
+local CloseBtn = Instance.new("TextButton")
+
+ScreenGui.Name = "PVPBYFAZOX"
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+ScreenGui.ResetOnSpawn = false
+
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
+MainFrame.BorderSizePixel = 0
+MainFrame.Position = UDim2.new(0.02, 0, 0.3, 0)
+MainFrame.Size = UDim2.new(0, 250, 0, 320)
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.ClipsDescendants = true
+
+-- Coins arrondis
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = MainFrame
+
+-- Titre
+Title.Parent = MainFrame
+Title.BackgroundTransparency = 1
+Title.Size = UDim2.new(1, 0, 0, 50)
+Title.Font = Enum.Font.GothamBlack
+Title.Text = "PVP BY FAZOX"
+Title.TextColor3 = Color3.fromRGB(255, 80, 0)
+Title.TextSize = 20
+Title.TextStrokeTransparency = 0.8
+
+-- Bouton Ferme
+CloseBtn.Parent = MainFrame
+CloseBtn.BackgroundTransparency = 1
+CloseBtn.Position = UDim2.new(0.85, 0, 0.05, 0)
+CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 100, 100)
+CloseBtn.TextSize = 18
+
+-- === BOUTONS ===
+local function createButton(name, posY, colorOff, colorOn)
+    local btn = Instance.new("TextButton")
+    btn.Parent = MainFrame
+    btn.BackgroundColor3 = colorOff
+    btn.Position = UDim2.new(0.1, 0, posY, 0)
+    btn.Size = UDim2.new(0.8, 0, 0, 40)
+    btn.Font = Enum.Font.GothamBold
+    btn.Text = name .. " [OFF]"
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 16
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 8)
+    btnCorner.Parent = btn
+    return btn, colorOff, colorOn
+end
+
+FlingBtn, FlingOff, FlingOn = createButton("FLING BAT", 0.2, Color3.fromRGB(180, 0, 0), Color3.fromRGB(0, 180, 0))
+AimbotBtn, AimbotOff, AimbotOn = createButton("AIMBOT", 0.4, Color3.fromRGB(0, 0, 180), Color3.fromRGB(0, 180, 0))
+NoClipBtn, NoClipOff, NoClipOn = createButton("NOCLIP BASE", 0.6, Color3.fromRGB(100, 0, 180), Color3.fromRGB(0, 180, 0))
+
+-- === FONCTIONS ===
+-- Fling ULTRA LOIN (sans feu)
+local function ultraFling(targetHRP)
+    if not FlingEnabled or not targetHRP then return end
+    local player = Players:GetPlayerFromCharacter(targetHRP.Parent)
+    if not player or player == LocalPlayer then return end
+    if LastFling[player] and tick() - LastFling[player] < 0.6 then return end
+    LastFling[player] = tick()
+
+    targetHRP.Velocity = Vector3.new(0, 2500, 0)
+    targetHRP.RotVelocity = Vector3.new(150, 150, 150)
+
+    -- Anti-reset x3
+    for i = 1, 3 do
+        task.delay(0.05 * i, function()
+            if targetHRP and targetHRP.Parent then
+                targetHRP.Velocity = Vector3.new(math.random(-600,600), 2500, math.random(-600,600))
+            end
+        end)
+    end
+end
+
+-- Aimbot (visée auto joueur le plus proche)
+local function getClosestPlayer()
+    local closest, dist = nil, math.huge
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local hrp = player.Character.HumanoidRootPart
+            local d = (hrp.Position - HumanoidRootPart.Position).Magnitude
+            if d < dist and d < 100 then
+                dist = d
+                closest = hrp
+            end
+        end
+    end
+    return closest
+end
+
+-- NoClip Base (désactive murs)
+local BaseParts = {}
+local function disableBaseWalls()
+    if not NoClipBaseEnabled then return end
+    for _, part in pairs(workspace:GetDescendants()) do
+        if part:IsA("BasePart") and (part.Name:find("Wall") or part.Name:find("Door") or part.Name:find("Gate")) and part.CanCollide then
+            if not table.find(BaseParts, part) then
+                table.insert(BaseParts, part)
+                part.CanCollide = false
+                part.Transparency = 0.7
+            end
+        end
+    end
+end
+
+-- === ÉVÉNEMENTS ===
+-- Bat Fling
+local function setupBat(tool)
+    if Tool == tool then return end
+    Tool = tool
+    local handle = tool:FindFirstChild("Handle")
+    if not handle then return end
+
+    handle.Touched:Connect(function(hit)
+        if FlingEnabled then
+            local hrp = hit.Parent:FindFirstChild("HumanoidRootPart")
+            if hrp then ultraFling(hrp) end
+        end
+    end)
+
+    tool.Activated:Connect(function()
+        if FlingEnabled then
+            local target = Mouse.Target
+            if target then
+                local char = target.Parent
+                local hrp = char:FindFirstChild("HumanoidRootPart")
+                if hrp then ultraFling(hrp) end
+            end
+        end
+    end)
+end
+
+-- Aimbot Loop
+RunService.RenderStepped:Connect(function()
+    if AimbotEnabled then
+        local target = getClosestPlayer()
+        if target then
+            Camera.CFrame = CFrame.new(Camera.CFrame.Position, target.Position)
+        end
+    end
+end)
+
+-- NoClip Base Loop
+RunService.Heartbeat:Connect(function()
+    if NoClipBaseEnabled then
+        disableBaseWalls()
+    elseif #BaseParts > 0 then
+        for _, part in pairs(BaseParts) do
+            part.CanCollide = true
+            part.Transparency = 0
+        end
+        BaseParts = {}
+    end
+end)
+
+-- === BOUTONS ===
+FlingBtn.MouseButton1Click:Connect(function()
+    FlingEnabled = not FlingEnabled
+    FlingBtn.BackgroundColor3 = FlingEnabled and FlingOn or FlingOff
+    FlingBtn.Text = "FLING BAT ["..(FlingEnabled and "ON" or "OFF").."]"
+end)
+
+AimbotBtn.MouseButton1Click:Connect(function()
+    AimbotEnabled = not AimbotEnabled
+    AimbotBtn.BackgroundColor3 = AimbotEnabled and AimbotOn or AimbotOff
+    AimbotBtn.Text = "AIMBOT ["..(AimbotEnabled and "ON" or "OFF").."]"
+end)
+
+NoClipBtn.MouseButton1Click:Connect(function()
+    NoClipBaseEnabled = not NoClipBaseEnabled
+    NoClipBtn.BackgroundColor3 = NoClipBaseEnabled and NoClipOn or NoClipOff
+    NoClipBtn.Text = "NOCLIP BASE ["..(NoClipBaseEnabled and "ON" or "OFF").."]"
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+-- === DÉTECTION BAT ===
+LocalPlayer.Backpack.ChildAdded:Connect(function(child)
+    if child:IsA("Tool") and child.Name:find("Bat") then
+        child.Equipped:Connect(function() setupBat(child) end)
+    end
+end)
+
+-- Respawn
+LocalPlayer.CharacterAdded:Connect(function(char)
+    Character = char
+    HumanoidRootPart = char:WaitForChild("HumanoidRootPart")
+end)
